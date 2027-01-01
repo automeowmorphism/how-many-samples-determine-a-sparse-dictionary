@@ -1,0 +1,20 @@
+{
+  "challenge_module": "SparseChallenge",
+  "solution_module": "Sparse",
+  "theorem_names": [
+    "SparseDictionary.ae_spark",
+    "SparseDictionary.lower_bound",
+    "SparseDictionary.main_upper_bound",
+    "SparseDictionary.quadratic_upper_bound",
+    "SparseDictionary.two_sparse_lower_bound",
+    "SparseDictionary.two_sparse_upper_bound",
+    "SparseDictionary.one_sparse_upper_bound",
+    "SparseDictionary.ae_upper_bound",
+    "SparseDictionary.single_dictionary_lower_bound"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

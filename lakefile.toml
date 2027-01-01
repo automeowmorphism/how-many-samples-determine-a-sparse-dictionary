@@ -1,0 +1,13 @@
+name = "sparse"
+defaultTargets = ["Sparse"]
+
+[[require]]
+name = "TauCeti"
+git = "https://github.com/TauCetiProject/TauCeti"
+rev = "v4.37.0"
+
+[[lean_lib]]
+name = "Sparse"
+
+[[lean_lib]]
+name = "SparseChallenge"

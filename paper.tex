@@ -1,0 +1,819 @@
+\documentclass[11pt]{amsart}
+\usepackage{amssymb}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype,enumitem,booktabs}
+\usepackage[margin=1.1in]{geometry}
+\usepackage[hidelinks,pdfauthor={}]{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{maintheorem}{Theorem}
+\renewcommand{\themaintheorem}{\Alph{maintheorem}}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\setlist[enumerate,1]{label=\textup{(\roman*)},leftmargin=2.2em}
+\numberwithin{equation}{section}
+\emergencystretch=1.5em
+
+\newcommand{\R}{\mathbb R}
+\newcommand{\Q}{\mathbb Q}
+\newcommand{\Z}{\mathbb Z}
+\newcommand{\T}{^{\mathsf T}}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\Abs}[1]{\bigl\lvert #1\bigr\rvert}
+\newcommand{\floor}[1]{\lfloor #1\rfloor}
+\newcommand{\ceil}[1]{\lceil #1\rceil}
+\newcommand{\lean}[1]{{\small\texttt{\detokenize{#1}}}}
+\DeclareMathOperator{\supp}{supp}
+\DeclareMathOperator{\spn}{span}
+\newcommand{\Nall}{N_{\mathrm{all}}}
+\newcommand{\Nae}{N_{\mathrm{ae}}}
+
+\title[Sparse codes that determine a dictionary]{The number of sparse codes that determine a dictionary}
+\thanks{GPT-6.3 Astra of OpenAI found Theorems~\ref{thm:main}, \ref{thm:two} and~\ref{thm:ae} and Proposition~\ref{prop:strong} with proofs on paper and wrote the formal statements. Claude Opus 5.6 of Anthropic found Theorem~\ref{thm:quad}, simplified some steps, wrote the formal proofs in Lean, and wrote this paper. The proofs of the four main theorems have been checked in Lean.}
+\date{December 2026}
+\subjclass[2020]{Primary 94A12; Secondary 15A03, 05B05, 68T05}
+\keywords{dictionary learning, sparse coding, sample complexity, identifiability, spark}
+
+\begin{document}
+
+\begin{abstract}
+Let $3\le k\le\sqrt m$ and $n\ge2k$. The least number of $k$-sparse vectors in $\R^m$, chosen in advance, whose images under $A$ determine both $A$ and the vectors, up to order and scale, for every real $n\times m$ matrix $A$ in which any $2k$ columns are independent, lies between $m^2/(128k)$ and $2^{20}m^2/k$. Hillar and Sommer (2015) showed that $k\binom mk^2$ vectors are enough. Garfinkle and Hillar (2019) lowered this number, and asked how many are necessary. For $k=2$ we find the order $m^{3/2}$. If the vectors only have to work for almost every $A$, then $2m$ are enough for all $k\le m/2$, and fewer than $m$ never are. For the lower bounds we construct, for each short list of vectors, a matrix $A$ and a second matrix that explains the same data. For the upper bounds we choose vectors whose nonzero entries are algebraically independent, and count how many of these entries a second explanation can determine. The main step is a count of the zero patterns of matrices of low rank. If $m>2k$ and $k/\sqrt m$ is large, our bounds leave a gap. The bounds from which these estimates follow are formalized in Lean~4 with Mathlib.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+Many kinds of data are sums of a few elements of an unknown list. If the elements are the columns of a matrix $A$, then a data point is $y=Ax$, where the vector $x$ has few nonzero entries. The matrix is called a \emph{dictionary} and $x$ is called a \emph{code}. In dictionary learning, or sparse coding, one sees only the data points and looks for $A$ and the codes. Hillar and Sommer \cite{HS} asked when the data have only one such explanation, and Garfinkle and Hillar \cite{GH} asked how many data points this takes. We answer a version of this question up to constant factors, for exact data, for codes that are chosen in advance, and for at most $\sqrt m$ nonzero entries, where $m$ is the number of columns.
+
+Olshausen and Field \cite{OF} proposed sparse coding of natural images as an explanation of how certain neurons in the visual cortex respond, and sparse coding is a common tool in signal processing. More recently, sparse autoencoders have been used to look for interpretable features in the activations of language models \cite{SAE}. They learn a dictionary, usually with more columns than the vectors have entries, and approximate each vector by a combination of a few columns of the dictionary. This raises the question of when such a dictionary is determined by the data. Levine \cite[Section~4.1]{Levine} explains this question for mathematicians, reviews the classical answers for codes that are exactly sparse and have well spread supports, and points out that the activations of real networks do not satisfy these hypotheses, because their features occur together. Our theorems also assume exactly sparse codes, and even codes of our own choice, so they do not apply to such activations either. Our setting is much simpler. The data are exact, we choose the codes ourselves, and we ask only whether a second explanation exists, not how to find one. The results do not say how many samples a sparse autoencoder needs.
+
+\subsection*{The setting}
+All matrices and vectors are real, and dimensions, sparsities, ranks and numbers of objects are integers. Throughout, $k\ge1$ is the sparsity, $m\ge2k$ is the number of columns of the dictionary, and $n\ge2k$ is the dimension of the data. A vector in $\R^m$ is \emph{$k$-sparse}, or a \emph{code}, if at most $k$ of its entries are nonzero. The set of indices of these entries is its \emph{support}. We write $e_i$ for the standard basis vectors of $\R^m$, and $a_i$ and $b_i$ for the columns of matrices $A$ and $B$. An $n\times m$ matrix $A$ is \emph{spark} if $Au=Av$ implies $u=v$ for all $k$-sparse $u$ and $v$. This means that any $2k$ columns of $A$ are linearly independent, and it is necessary if every code has to be determined by its data point. For $m\ge2k$ it forces $n\ge2k$, and almost every matrix is spark if $n\ge2k$ [\lean{ae_spark}].
+
+\begin{definition}[\lean{Determines}]\label{def:det}
+Let $A$ be an $n\times m$ matrix and $x_1,\dots,x_N$ codes. The data $Ax_1,\dots,Ax_N$ \emph{determine} $A$ and the codes if the following holds. Whenever $B$ is an $n\times m$ matrix and $z_1,\dots,z_N$ are codes with $Bz_j=Ax_j$ for all $j$, that is, whenever $B$ and the $z_j$ \emph{explain} the data, there are a permutation matrix $P$ and an invertible diagonal matrix $D$ such that
+\begin{equation}\label{eq:APD}
+B=APD\qquad\text{and}\qquad z_j=D^{-1}P\T x_j\quad\text{for all }j.
+\end{equation}
+\end{definition}
+
+The change in \eqref{eq:APD} can never be seen in the data. Nothing is assumed about $B$ except its size. In particular $B$ need not be spark. If $B$ and codes $z_1,\dots,z_N$ explain the data, but \eqref{eq:APD} holds for no $P$ and $D$, we call $B$ a \emph{competitor}.
+
+We choose the list $x_1,\dots,x_N$ before $A$ is known. We may choose the supports and the values freely, but the list may not depend on $A$. A second explanation has to agree with the data only, and its codes may have any supports with at most $k$ elements. Let $\Nall(n,m,k)$ be the least $N$ for which some list of $N$ codes has the property that $Ax_1,\dots,Ax_N$ determine $A$ and the codes \emph{for every spark $n\times m$ matrix $A$}. Let $\Nae(n,m,k)$ be the least $N$ for which some list has this property \emph{for almost every $n\times m$ matrix $A$}, that is, for all $A$ outside a set of Lebesgue measure zero.
+
+\subsection*{Results}
+The names in brackets refer to the corresponding statements in our Lean files. Section~\ref{sec:lean} describes these files, and ends with a list of what is not part of the formal proof.
+
+\begin{maintheorem}[\lean{lower_bound}, \lean{main_upper_bound}]\label{thm:main}
+Let $k\ge3$, $m\ge2k$ and $n\ge2k$. Then
+\[
+\frac{m^2}{128\,k}<\Nall(n,m,k)\le2^{19}\Bigl(\frac{m^2}k+km\Bigr).
+\]
+\end{maintheorem}
+
+For $k\le\sqrt m$ we have $km\le m^2/k$. So for $3\le k\le\sqrt m$ and all $n\ge2k$,
+\[
+\frac{m^2}{128\,k}<\Nall(n,m,k)\le2^{20}\,\frac{m^2}k .
+\]
+The case $k=2$ is different.
+
+\begin{maintheorem}[\lean{two_sparse_lower_bound}, \lean{two_sparse_upper_bound}]\label{thm:two}
+Let $m\ge4$ and $n\ge4$. Then
+\[
+\tfrac18\,m^{3/2}<\Nall(n,m,2)\le m\ceil{16\sqrt m\,}.
+\]
+\end{maintheorem}
+
+\begin{maintheorem}[\lean{ae_upper_bound}, \lean{single_dictionary_lower_bound}]\label{thm:ae}
+Let $k\ge1$, $m\ge2k$ and $n\ge2k$. Then
+\[
+m\le\Nae(n,m,k)\le2m .
+\]
+Moreover, fewer than $m$ data points never determine a spark matrix $A$ and the codes, even if the list may depend on $A$.
+\end{maintheorem}
+
+For $k\ge2$, Proposition~\ref{prop:strong} improves the lower bound in Theorem~\ref{thm:ae} to $m(m-1)/(m-k)$. This proposition is not part of the formal proof. For $m=2k$ it gives $2m-2\le\Nae(n,m,k)\le2m$.
+
+If $k\ge2$ and $m/k$ is large, a list that works for every spark matrix has to be much longer than one that works for almost every matrix. The matrix for which a short list fails depends on the list. The lower bounds in Theorems~\ref{thm:main} and~\ref{thm:two} say nothing about a single matrix that is given in advance. For $k=1$ some list of $m$ codes works for every spark matrix [\lean{one_sparse_upper_bound}]. As Hillar and Sommer observed \cite[Section~II]{HS}, one can take the standard basis vectors. So $\Nall(n,m,1)=\Nae(n,m,1)=m$ for $m,n\ge2$.
+
+The proof of the upper bound in Theorem~\ref{thm:main} uses the following weaker bound, which has a short proof and a better constant. It is the smaller of the two bounds unless $k$ and $m/k$ are both larger than $2^{15}$.
+
+\begin{maintheorem}[\lean{quadratic_upper_bound}]\label{thm:quad}
+Let $k\ge2$, $m\ge2k$ and $n\ge2k$. Then $\Nall(n,m,k)\le16m^2+m$.
+\end{maintheorem}
+
+\subsection*{An example of a competitor}
+Let $k=2$, $n=4$ and $m=5$. Suppose that the index $1$ occurs in only two codes of our list, say $x_1=e_1+e_2$ and $x_2=e_1+e_3$. Then the list does not work for every spark matrix, whatever the other codes are, and however many there are. Consider the matrices
+\[
+A=\begin{pmatrix}1&0&0&1&1\\0&1&0&1&0\\0&0&1&0&1\\0&0&0&-1&-2\end{pmatrix},\qquad
+B=\begin{pmatrix}0&0&0&1&1\\0&1&0&1&0\\0&0&1&0&1\\1&0&0&-1&-2\end{pmatrix}.
+\]
+They differ only in the first column. Up to a factor, the only linear relation between the columns of $A$ is $a_1+2a_2-a_3-2a_4+a_5=0$. All its coefficients are nonzero, so any four columns are independent, and $A$ is spark. If $b_1$ is the first column of $B$, then
+\[
+Ax_1=a_1+a_2=b_1+a_4,\qquad Ax_2=a_1+a_3=2b_1+a_5 .
+\]
+So $B$ explains these two data points with the codes $e_1+e_4$ and $2e_1+e_5$. The other codes do not use the first column, and there $A$ and $B$ agree. But $b_1$ is not a multiple of a column of $A$.
+
+\subsection*{Ideas of the proofs}
+\emph{Lower bound for every dictionary.} In a list of at most $m^2/(128k)$ codes, there are two indices $a\ne b$ such that at most $m/64$ codes have a nonzero entry at $a$ or at $b$. We replace the columns $a$ and $b$ of $A$ by two new vectors $f$ and $g$, and explain each of these codes $x_j$ by
+\[
+Ax_j=f+\lambda_jg+(\text{a combination of }k-2\text{ other columns of }A).
+\]
+We want all these equations to hold, so we divide a large vector space by the relations that they express. This gives a dictionary $A$, and the main question is whether it is spark. It is, unless some nontrivial combination of the relations is free of $f$ and $g$ and has at most $2k$ nonzero entries. If the $\lambda_j$ are different, then a nontrivial combination that is free of $f$ and $g$ must use at least three relations. If the sets of $k-2$ columns overlap little and their coefficients are generic, then too many entries survive. For $3\le k\le6$ there is not enough room for this argument. There we replace five columns in a different way.
+
+\emph{Lower bound for $k=2$.} Here $k-2=0$, so there is no room for old columns if we use two new vectors. We replace up to $\sqrt m/2$ columns by as many new vectors, and explain each code that uses one of these columns by one new vector and one old column. We arrange the relations so that no combination of at most four of them, in which the new vectors cancel, has too few nonzero entries.
+
+\emph{Upper bounds for every dictionary.} We choose the supports of the codes and take all nonzero entries algebraically independent. The entries of $A$ and of a competitor $B$ are at most $2nm$ numbers, and one can assume that $n=2k$. For each code $x_j$ whose columns in $A$ do not span the same space as the columns that $z_j$ uses in $B$, at least one entry of $x_j$ is determined by its other entries and by these $4km$ numbers. By independence there are at most $4km$ such codes. All other codes give a $k$-dimensional space that is spanned both by columns of $A$ and by columns of $B$. If each index occurs in many supports, and any two indices occur together in clearly fewer, then a count of incidences shows that every column of $A$ occurs in $B$, up to a factor. This proves Theorem~\ref{thm:quad}. The count needs that each index lies in more supports than any pair of indices does, by a margin of more than $4km$.
+
+\emph{The order $m^2/k$.} We want each index to lie in only about $m+k^2$ supports. If all columns of $A$ but one occur in $B$, then the entries of $A$ and $B$ are still $4km$ numbers, but few of them matter, since the relations between $A$ and $B$ all involve a single new column. More generally, suppose that all but $r$ columns of $A$ occur in $B$, up to a factor. We choose one column of $B$ for each of them, so that $r$ columns of $B$ are left. Each code gives a relation between the columns of $A$ and these $r$ columns of $B$. The relations with few nonzero entries lie in a space that is described by $O(mr)$ numbers, and the count above gives $O(mr)$ codes with such a relation for which the two spaces differ. There remain the codes whose relation has many nonzero entries. We arrange the supports in blocks with $\floor{3k/2}$ elements. Apart from a few codes, which are counted separately, the relations in one block give a matrix of rank at most $r$ with many nonzero entries, most of which lie in the supports of the codes. The number of zero patterns of matrices of rank $r$ is small, by the method of R\'onyai, Babai and Ganapathy \cite{RBG}. So for random supports, with positive probability a block has fewer than $8k$ codes with such relations.
+
+\emph{Almost every dictionary.} The supports are the $2m$ cyclic intervals that start or end at each index. Leave out one of these codes, and take $A$ and the codes generic. If we keep the supports fixed, the other data still determine $A$ to first order, up to the scale of the columns. So these data already use all the parameters of a second explanation $B$, if we fix the scale of its columns. So $B$ has no freedom left to adapt to the last code, and some $k$ of its columns must span the same space as the columns of $A$ on the support of this code.
+
+\subsection*{Earlier work}
+Hillar and Sommer \cite[Theorem~1]{HS} proved that $\Nall(n,m,k)\le k\binom mk^2$, also for smaller $m>k$, with a competitor $B$ that need not be spark, as here. They note that the codes ``are independent of the generation matrix $A$''. For almost every $A$ they showed that $(k+1)\binom mk$ codes are enough \cite[Theorem~3]{HS}. In their Theorem~2 the matrix $A$ is fixed first and the codes are drawn afterwards. Only our Propositions~\ref{prop:single} and~\ref{prop:strong} say something about this order. They write that it ``is an open problem how much our bounds can be strengthened'' \cite[Discussion]{HS}.
+
+Garfinkle and Hillar \cite[Corollary~1]{GH} showed that $\abs{\mathcal H}\bigl((k-1)\binom mk+1\bigr)$ codes are enough for every spark $A$, where $\mathcal H$ is a regular family of $k$-sets such that the sets containing a given index have only this index in common. For example, $\mathcal H$ can be the family of the $m$ cyclic intervals, or, for $m=k^2$, the $2k$ rows and columns of a square grid. Their result is also stable under small noise in the data, while we only treat exact data. They write that ``a basic open problem remains: how many samples are necessary to determine the sparse coding model?'' \cite[Section~II]{GH}. They get a number that is polynomial in $m$ if $k$ is fixed, or if a second explanation may use only polynomially many supports, and they write that an exponential number ``may very well prove to be necessary in the deterministic or almost-certain case'' \cite[Section~III]{GH}. Theorems~\ref{thm:main}--\ref{thm:ae} are partial answers to these questions, for exact data, for lists chosen in advance and for $m\ge2k$. In this setting a number that is polynomial in $m$ and $k$ is enough. We say nothing about necessary conditions for noisy data.
+
+To compare the sizes, let $m=1000$ and $k=10$. Then $k\binom mk^2$ is about $7\cdot10^{47}$, and the bound of \cite{GH} is about $5\cdot10^{26}$, if $\mathcal H$ consists of the $200$ rows and columns of ten square grids. Theorem~\ref{thm:quad} gives $16\,001\,000$. The best lower bound that we prove is $1010$, from Proposition~\ref{prop:strong}, since $m^2/(128k)<m$ here. Our constants are far from optimal, and we did not try to improve them.
+
+Sitharam, Tarifi and Wang \cite{STW,STWr} study when points in general position have a dictionary, by methods of combinatorial rigidity, and Wang and Sitharam \cite{WS} extend these methods. In our notation, $N$ generic points in $\R^n$ have a dictionary with $m$ columns only if $N\le m(n-1)/(n-k)$. In the case of equality, and if the supports are known and satisfy a condition on their incidences, there are at most finitely many such dictionaries, up to the scale of the columns \cite[Corollary~13]{STWr}. For this local uniqueness with known supports the same number of points is also necessary \cite[Section~5.4]{STW}. For $n=2k$ it is $(2-\frac1k)m$, which is close to the number $2m$ in Theorem~\ref{thm:ae}. We do not know if it is necessary for every list in our setting. The question of the smallest data set with a locally unique dictionary is posed in \cite[Question~4]{STWr}. With one more argument, a bound of about $3m$ in place of $2m$ in Theorem~\ref{thm:ae} may follow from \cite{STWr}, whenever the condition on the supports can be met and $m(n-1)/(n-k)$ is an integer. Theorem~\ref{thm:ae} needs no such conditions, and gives uniqueness among all dictionaries, with unknown supports.
+
+Cohen and Gillis \cite{CG} study dictionaries with linearly independent columns, so that $n\ge m$. They show that the data determine such a dictionary if, for each of the $m$ hyperplanes of the column space of $A$ that are spanned by all columns but one, at least $\floor{m(m-2)/(m-k)}+1$ of the data points lie in it, any $m-1$ of which are independent \cite[Theorem~1]{CG}. They also note that at least $m$ points are necessary \cite[Section~3.2.1]{CG}. The idea of moving one of these hyperplanes, which we use for Proposition~\ref{prop:strong}, occurs in their paper too \cite[Lemma~4]{CG}. For dictionaries with independent columns, $2m$ codes are enough by Remark~\ref{rem:indep}. This does not contradict Theorem~\ref{thm:main}, where $A$ may have dependent columns.
+
+R\'onyai, Babai and Ganapathy \cite{RBG} bound the number of zero patterns of a sequence of polynomials. We use their argument in Lemma~\ref{lem:patterns}, for patterns with a given number of nonzero entries.
+
+We know of no earlier lower bound for $\Nall$ of larger order than $m$. We looked for one among the papers that cite \cite{HS,GH,STW,STWr} and on the web, but we may have missed some.
+
+\subsection*{Limits of the results}
+The results are about lists that are chosen well. They do not treat codes with random supports, noise, or competitors with more than $m$ columns, and only Propositions~\ref{prop:single} and~\ref{prop:strong} are about codes that depend on $A$. We assume $m\ge2k$, while \cite{HS,GH} allow all $k<m$. If $k/\sqrt m\to\infty$ and $m>2k$, our bounds for $\Nall$ do not have the same order. The best lower bound is then the larger of $m(m-1)/(m-k)$ and $m^2/(128k)$, and the upper bounds are of order $km$ and $m^2$. For $m=2k$ the order is $m$ by Remark~\ref{rem:indep}. For $k\ge2$ we do not know the exact value of $\Nae$, which lies between $m(m-1)/(m-k)$ and $2m$.
+
+\subsection*{Outline}
+Section~\ref{sec:tools} contains facts on generic numbers, on competitors, and on finding the columns of $A$ in $B$. Section~\ref{sec:lower} proves the lower bound in Theorem~\ref{thm:main}. Section~\ref{sec:quad} proves Theorem~\ref{thm:quad}, Section~\ref{sec:two} Theorem~\ref{thm:two}, and Section~\ref{sec:upper} the upper bound in Theorem~\ref{thm:main}. Theorem~\ref{thm:ae} is proved in Section~\ref{sec:ae}, except for its lower bound, which is Proposition~\ref{prop:single}. Section~\ref{sec:lean} describes the formal proof.
+
+\section{Tools}\label{sec:tools}
+
+\subsection{Notation and sparse vectors}
+We write $[m]=\{1,\dots,m\}$, $\supp u$ for the support of a vector $u$, and $x_{ji}$ for entry $i$ of $x_j$. For a set $S$ of indices, $A_S$ is the span of the $a_i$ with $i\in S$, and $B_S$ is defined in the same way.
+
+A difference of two $k$-sparse vectors has at most $2k$ nonzero entries, and every vector with at most $2k$ nonzero entries is such a difference. So $A$ is spark if and only if $Aw\ne0$ for all $w\ne0$ with at most $2k$ nonzero entries [\lean{SparkCondition.eq_zero}, \lean{sparkCondition_of_eq_zero}]. We often use three consequences for a spark matrix $A$. No column of $A$ is a multiple of another one. A vector has at most one $k$-sparse representation as a combination of columns of $A$. And if $\abs{P\cup U}\le2k$, then $A_P\cap A_U=A_{P\cap U}$ [\lean{SparkCondition.mem_span_inter}].
+
+\subsection{Generic numbers}
+Let $K\subset\R$ be a countable field. Since $\R$ has infinite transcendence degree over $K$, there are arbitrarily many real numbers that are algebraically independent over $K$ [\lean{exists_algebraicIndependent}]. If we do not mention a field, we mean independence over $\Q$. All our counts rest on the following fact.
+
+\begin{lemma}[\lean{card_le_of_mem_adjoin}]\label{lem:trdeg}
+Let $(x_i)_{i\in I}$ be finitely many real numbers that are algebraically independent over a field $K\subset\R$. Let $G$ be a finite set of real numbers and $J\subset I$. If each $x_i$ with $i\in J$ lies in the field that is generated over $K$ by $G$ and the $x_l$ with $l\notin J$, then $\abs J\le\abs G$.
+\end{lemma}
+\begin{proof}
+All $x_i$ lie in this field. Its transcendence degree over $K$ is at most $\abs G+\abs{I\setminus J}$, and at least $\abs I$.
+\end{proof}
+
+\begin{lemma}[\lean{sum_card_le}]\label{lem:loss}
+Let $c_{ji}$, for $j\in[N]$ and $i\in[m]$, be algebraically independent. Let $G$ be a finite set of real numbers, $F=\Q(G)$, and $a_1,\dots,a_m\in F^\rho$ for some integer $\rho\ge0$. For each $j$ let $I_j\subset S_j\subset[m]$ and let $W_j\subset F^\rho$ be a set of vectors. Suppose that for each $j$ with $I_j\ne\emptyset$
+\begin{enumerate}
+\item the vector $\sum_{i\in S_j}c_{ji}a_i$ lies in the real span of $W_j$, and
+\item for each $i\in I_j$, the vector $a_i$ does not lie in the real span of $W_j$ and the $a_l$ with $l\in I_j\setminus\{i\}$.
+\end{enumerate}
+Then $\sum_j\abs{I_j}\le\abs G$.
+\end{lemma}
+\begin{proof}
+Let $i\in I_j$. All vectors in (ii) have entries in $F$. So there is a linear form $\varphi$ with coefficients in $F$ that vanishes on $W_j$ and on the $a_l$ with $l\in I_j\setminus\{i\}$, but not on $a_i$. If we apply it to the vector in (i), we get
+\[
+c_{ji}\,\varphi(a_i)=-\sum_{l\in S_j\setminus I_j}c_{jl}\,\varphi(a_l).
+\]
+Hence $c_{ji}$ lies in the field that is generated by $G$ and the $c_{jl}$ with $l\notin I_j$. Now apply Lemma~\ref{lem:trdeg}, where $J$ is the set of all pairs $(j,i)$ with $i\in I_j$.
+\end{proof}
+
+We mostly use this with $\abs{I_j}\le1$.
+
+\begin{corollary}[\lean{card_le_of_notMem_span}]\label{cor:loss}
+Let $c_{ji}$, $G$, $F$, $a_i$, $S_j$ and $W_j$ be as in Lemma~\ref{lem:loss}. Let $V$ be a set of indices $j$ for which $\sum_{i\in S_j}c_{ji}a_i$ lies in the real span of $W_j$, but some $a_i$ with $i\in S_j$ does not. Then $\abs V\le\abs G$.
+\end{corollary}
+
+\begin{lemma}[\lean{exists_linearMap_injOn}]\label{lem:proj}
+Let $V$ be a real vector space of finite dimension, and let $E_1,\dots,E_q$ be subspaces of dimension at most $n$. Then some linear map $V\to\R^n$ is injective on each $E_i$.
+\end{lemma}
+\begin{proof}
+If $\dim V\le n$, take an injective map. Otherwise the $E_i$ and $0$ are proper subspaces, and there is a vector $w$ in none of them, because $V$ is not a finite union of proper subspaces. The map $V\to V/\R w$ is injective on each $E_i$. We continue with $V/\R w$ and the images of the $E_i$, by induction on the dimension.
+\end{proof}
+
+\subsection{How competitors are built}
+We construct $A$ from the relations that it should satisfy. Let $F$ be a real vector space of finite dimension, whose elements stand for new columns, and let $W$ be a subspace of $\R^m\times F$. Its elements are called \emph{relations}.
+
+\begin{lemma}[\lean{exists_linearMap}]\label{lem:competitor}
+Let $n\ge2k$ and $k\ge1$. Suppose that
+\begin{enumerate}
+\item[\textup{(a)}] if $(u,0)\in W$ and $u$ has at most $2k$ nonzero entries, then $u=0$, and
+\item[\textup{(b)}] if $(u,f)\in W$ and $u$ has at most one nonzero entry, then $f=0$.
+\end{enumerate}
+Let $f\in F$ be nonzero. Then there is a linear map $L\colon\R^m\times F\to\R^n$ that vanishes on $W$ such that the matrix $A$ with the columns $L(e_i,0)$ is spark, and $L(0,f)$ is not a multiple of any column of $A$.
+\end{lemma}
+\begin{proof}
+In the quotient of $\R^m\times F$ by $W$, consider the images of the subspaces that are spanned by at most $2k$ of the vectors $(e_i,0)$, and of those that are spanned by $(0,f)$ and one $(e_i,0)$. They have dimension at most $2k\le n$. By Lemma~\ref{lem:proj} there is a linear map from the quotient to $\R^n$ that is injective on all of them. Let $L$ be its composition with the quotient map. If $u$ has at most $2k$ nonzero entries and $Au=L(u,0)=0$, then $(u,0)\in W$, so $u=0$ by (a). If $L(0,f)=c\,L(e_i,0)$, then $(-ce_i,f)\in W$, so $f=0$ by (b), which is not the case.
+\end{proof}
+
+With $W=0$ this shows that spark matrices exist. In the proofs of the lower bounds, $B$ is a matrix that agrees with $A$ in most columns, and has some columns of the form $L(0,f)$. If every $Ax_j$ is a combination of at most $k$ columns of $B$, and a column of $B$ is not a multiple of a column of $A$, then $B$ is a competitor [\lean{not_determines}].
+
+\subsection{Finding the columns}
+In the proofs of the upper bounds we are given a spark matrix $A$ and a matrix $B$ of the same size, with $Bz_j=Ax_j$ for codes $z_j$. We say that column $t$ of $B$ \emph{matches} the index $i$ if $b_t=ca_i$ with $c\ne0$. Then $i$ is unique. Let $T$ be a set of columns of $B$, by which we mean a set of indices, and $S\subset[m]$. We say that $T$ \emph{explains} $S$ if $A_S\subset B_T$.
+
+\begin{lemma}[\lean{SpannedBy.span_eq}]\label{lem:explain}
+Let $A$ be spark, $\abs S=k$ and $\abs T\le k$. If $T$ explains $S$, then $\abs T=k$, the columns $b_t$ with $t\in T$ are linearly independent, and $B_T=A_S$.
+\end{lemma}
+\begin{proof}
+The space $A_S$ has dimension $k$, and $B_T$ has dimension at most $\abs T\le k$.
+\end{proof}
+
+\begin{lemma}[\lean{sum_card_missing_le}, \lean{exists_matches}]\label{lem:count}
+Let $A$ be spark. For $j$ in a finite set $J$ let $S_j\subset[m]$ be a set with $k$ elements that is explained by a set $T_j$ of at most $k$ columns of $B$. Suppose that any two different indices lie together in at most $\Lambda$ of the sets $S_j$. Let $M$ be the set of indices that no column of $B$ matches. Then
+\[
+\sum_{j\in J}\abs{S_j\cap M}\le\Lambda\,\abs M.
+\]
+In particular, if every index lies in more than $\Lambda$ of the sets $S_j$ with $j\in J$, then $M=\emptyset$.
+\end{lemma}
+\begin{proof}
+Let $U$ be the set of columns of $B$ that match no index. For each index outside $M$ choose a column that matches it. These columns are different and not in $U$, so $\abs U\le\abs M$.
+
+Fix $j\in J$. Let $t\in T_j\setminus U$ match the index $i$. By Lemma~\ref{lem:explain} $a_i\in A_{S_j}$, and hence $i\in S_j$, since any $k+1\le2k$ columns of $A$ are independent. Also $i\notin M$. Different $t$ give different $i$, because the $b_t$ with $t\in T_j$ are independent. So $\abs{T_j\setminus U}\le\abs{S_j\setminus M}$. As both $S_j$ and $T_j$ have $k$ elements, $\abs{S_j\cap M}\le\abs{T_j\cap U}$.
+
+Now let $t\in U$ lie in some $T_j$ with $j\in J$. Then $b_t\ne0$ has a unique $k$-sparse representation in the columns of $A$, and for each such $j$ its support is contained in $S_j$. The support has at least two elements $i\ne i'$, since $t$ matches nothing. So $t\in T_j$ implies $i,i'\in S_j$, which happens for at most $\Lambda$ of the $j\in J$. Summing over $t$ gives $\sum_{j\in J}\abs{T_j\cap U}\le\Lambda\abs U\le\Lambda\abs M$.
+
+For the last claim, the left side is the sum over $i\in M$ of the number of $j\in J$ with $i\in S_j$. If $M\ne\emptyset$, it would be larger than $\Lambda\abs M$.
+\end{proof}
+
+\begin{lemma}[\lean{conclusion_of_matches}]\label{lem:conclusion}
+Let $A$ be spark, and let $x_j,z_j$ be codes with $Bz_j=Ax_j$ for all $j$. If every index is matched by a column of $B$, then \eqref{eq:APD} holds.
+\end{lemma}
+\begin{proof}
+Different indices are matched by different columns, and $B$ has $m$ columns. So the columns of $B$ are nonzero multiples of the columns of $A$ in some order, that is, $B=APD$. Then $A(PDz_j)=Ax_j$. Both vectors are $k$-sparse and $A$ is spark, so $PDz_j=x_j$.
+\end{proof}
+
+\section{The lower bound for every dictionary}\label{sec:lower}
+
+\subsection{A single dictionary}
+
+\begin{proposition}[\lean{single_dictionary_lower_bound}]\label{prop:single}
+Let $k\ge1$ and $m,n\ge2k$. If $N<m$, then $Ax_1,\dots,Ax_N$ do not determine $A$ and the codes, for any codes $x_1,\dots,x_N$ and any spark $n\times m$ matrix $A$.
+\end{proposition}
+\begin{proof}
+There is a vector $h\ne0$ that is orthogonal to all $x_j$. Let $h_i\ne0$ and $B=A-h_i^{-1}a_ih\T$. Then $Bx_j=Ax_j$ for all $j$, and column $i$ of $B$ is $0$. If the data determined $A$ and the codes, then $B=APD$, and $A$ would have a column $0$. This is not possible for a spark matrix.
+\end{proof}
+
+Since almost every $n\times m$ matrix is spark, and spark matrices exist, this gives $\Nae(n,m,k)\ge m$ and $\Nall(n,m,k)\ge m$.
+
+\begin{proposition}\label{prop:strong}
+Let $k\ge2$ and $m,n\ge2k$. If $N<m(m-1)/(m-k)$, then $Ax_1,\dots,Ax_N$ do not determine $A$ and the codes, for any codes $x_1,\dots,x_N$ and any spark $n\times m$ matrix $A$.
+\end{proposition}
+\begin{proof}
+This proposition is not part of the formal proof. Suppose that the data determine $A$ and the codes. Let $i\in[m]$, and let $V_i$ be the set of codes $x_j$ that have exactly $k$ nonzero entries and the entry $0$ at $i$. We claim that $V_i$ spans the hyperplane of all $u$ with $u_i=0$. Otherwise there is a vector $v\ne0$ with $v_i=0$ that is orthogonal to all codes in $V_i$. Put
+\[
+B=A-a_iv\T,\qquad z_j=x_j+(v\T x_j)\,e_i .
+\]
+Since $v_i=0$, we have $Bz_j=Ax_j$ for all $j$. If $x_j$ is in $V_i$, then $z_j=x_j$. If the entry of $x_j$ at $i$ is not $0$, then the support does not grow. All other codes have at most $k-1$ nonzero entries and get at most one more. So all $z_j$ are codes. Let $v_l\ne0$. Then column $l$ of $B$ is $a_l-v_la_i$. It is not a multiple of a column of $A$, because $A$ is spark and $2k\ge3$. So $B$ is a competitor, which is a contradiction.
+
+Hence each $V_i$ has at least $m-1$ elements. A code with exactly $k$ nonzero entries lies in $m-k$ of the sets $V_i$. Counting pairs, $m(m-1)\le N(m-k)$.
+\end{proof}
+
+\subsection{Preparations}\label{sub:prep}
+In the rest of this section let $k\ge3$ and $N\le m^2/(128k)$. We have to show that no list of $N$ codes works for all spark matrices. If $m<128k$, then $N<m$ and Proposition~\ref{prop:single} applies. So let
+\[
+m\ge128k.
+\]
+We may assume that no code in the list is a nonzero multiple of another one. If $x_i=cx_j$ with $c\ne0$, then a matrix that explains $Ax_j$ by the code $z_j$ explains $Ax_i$ by $cz_j$ [\lean{HasCompetitor.of_forall}]. Let $\deg(i)$ be the number of codes whose entry at $i$ is not zero. Then
+\begin{equation}\label{eq:deg}
+\sum_{i=1}^m\deg(i)\le kN\le\frac{m^2}{128}.
+\end{equation}
+Let $K$ be the field generated by the entries of all codes.
+
+\subsection{The case $k\ge7$}\label{sub:large}
+
+\begin{lemma}[\lean{exists_helpers}]\label{lem:helpers}
+Let $k\ge7$, $m\ge128k$ and $q\le m/64$, and let $a,b\in[m]$. There are sets $T_1,\dots,T_q\subset[m]\setminus\{a,b\}$ with $k-2$ elements such that the union of any $t\ge1$ of them has at least $t+k-3$ elements, and the union of any $t\ge3$ of them has at least $2k+t-2$ elements.
+\end{lemma}
+\begin{proof}
+Put $\kappa=k-3\ge4$, $\pi=\floor{(\kappa-1)/3}\ge1$ and $P=\floor{(m-2-q)/\kappa}$. As $m-2-q\ge\frac{63}{64}\cdot128k-2\ge120\kappa$, we have $P\ge120$. We first choose functions $g_1,\dots,g_q\colon[\kappa]\to[P]$ of which any two agree in fewer than $\pi$ places. We choose them one after another. At most $\binom\kappa\pi P^{\kappa-\pi}$ functions agree with a given one in at least $\pi$ places. So the choice is possible if
+\begin{equation}\label{eq:greedy}
+q\binom\kappa\pi<P^\pi .
+\end{equation}
+To see this, note that $61q\le m-2$ and $m-2-q<(P+1)\kappa$. So $60q\le(P+1)\kappa\le\frac{121}{120}P\kappa$, where $\kappa\le3\pi+3$. For $\pi=1$ we get $q\kappa\le\frac{121}{7200}\cdot36P<P$. For $\pi\ge2$ we use $\binom\kappa\pi\le2^\kappa\le8^{\pi+1}$, and it is enough that
+\[
+\tfrac{121}{7200}\,(3\pi+3)\,8^{\pi+1}<120^{\,\pi-1}.
+\]
+This holds for $\pi=2$, and if $\pi$ grows by $1$, the left side grows by a factor of at most $16$.
+
+Now choose private points $p_1,\dots,p_q$ and a grid $[\kappa]\times[P]$ in $[m]\setminus\{a,b\}$, all disjoint. There is room, since $q+P\kappa\le m-2$. Let $T_j$ consist of $p_j$ and the graph of $g_j$. It has $\kappa+1=k-2$ elements. The union of $t\ge1$ of these sets contains $t$ private points and at least one graph, so it has at least $t+k-3$ elements. Three graphs have a union of at least $3\kappa-3(\pi-1)\ge2\kappa+4=2k-2$ elements, since $3\pi\le\kappa-1$. With the private points this gives the second claim.
+\end{proof}
+
+\begin{proof}[Proof of the lower bound in Theorem~\ref{thm:main} for $k\ge7$]
+By \eqref{eq:deg} the average of $\deg(i)+\deg(i+1)$ over the cyclic neighbours $i,i+1$ is at most $m/64$. So there are two indices $a\ne b$ such that at most $m/64$ codes have a nonzero entry at $a$ or at $b$. We call these codes \emph{affected}. Let them be $x_1,\dots,x_q$, and take $T_1,\dots,T_q$ from Lemma~\ref{lem:helpers}. Choose numbers $u_{jl}$, for $j\le q$ and $l\in[m]$, that are algebraically independent over $K$. Put
+\[
+\lambda_j=j-1,\qquad y_j=\sum_{l\in T_j}u_{jl}e_l,\qquad w_j=(x_j-y_j,\,-f-\lambda_jg)\in\R^m\times F,
+\]
+where $F$ has the basis $f,g$. Let $W$ be spanned by $w_1,\dots,w_q$.
+
+We need a bound for cancellations. Let $J\ne\emptyset$ be a set of affected codes, and let $c_j\ne0$ for $j\in J$. Suppose that for some $d\ne0$ all $c_j/d$ lie in the field that is generated over $K$ by a finite set $G$ of real numbers. Then
+\begin{equation}\label{eq:cancel}
+v=\sum_{j\in J}c_j(x_j-y_j)\ \text{ has at most }\abs G\text{ entries }0\text{ on }\bigcup_{j\in J}T_j
+\end{equation}
+[\lean{card_zeros_le}]. For each such place $l$ with $v_l=0$ choose one $j\in J$ with $l\in T_j$. The equation $v_l/d=0$ expresses $u_{jl}$ by $G$, elements of $K$ and other $u_{il}$. These places $(j,l)$ are different, and at each $l$ we chose only one, so \eqref{eq:cancel} follows from Lemma~\ref{lem:trdeg}. We allow that the $c_j$ depend on the $u_{jl}$.
+
+We check the conditions of Lemma~\ref{lem:competitor}. Let $w=\sum_{j\in J}c_jw_j$ with $c_j\ne0$ and $\abs J=t\ge1$, and let $v$ be its first part.
+
+(a) Suppose that the second part of $w$ is $0$. Then $\sum c_j=0$ and $\sum\lambda_jc_j=0$. Since the $\lambda_j$ are different, $t\ge3$. We divide by one of the $c_j$. Of the other quotients, two are determined by the remaining $t-3$ over $K$. So \eqref{eq:cancel} holds with $\abs G\le t-3$ [\lean{exists_generators}], and $v$ has at least $(2k+t-2)-(t-3)=2k+1$ nonzero entries.
+
+(b) In any case \eqref{eq:cancel} holds with $\abs G\le t-1$, so $v$ has at least $(t+k-3)-(t-1)=k-2\ge2$ nonzero entries.
+
+Lemma~\ref{lem:competitor} gives $L$ and a spark matrix $A$ such that $L(0,f)$ is not a multiple of a column of $A$. Let $B$ have the columns $L(0,f)$ at $a$ and $L(0,g)$ at $b$, and agree with $A$ elsewhere. For an affected code put $z_j=e_a+\lambda_je_b+y_j$. It is $k$-sparse. Since $a,b\notin T_j$ and $L(w_j)=0$, we get
+\[
+Bz_j=L(0,f)+\lambda_jL(0,g)+L(y_j,0)=L(x_j,0)=Ax_j .
+\]
+The other codes do not use the columns $a$ and $b$, so $Bx_j=Ax_j$ for them. Hence $B$ is a competitor.
+\end{proof}
+
+\subsection{The case $3\le k\le6$}\label{sub:small}
+Here three sets with $k-2$ elements have a union of at most $3(k-2)\le2k$ elements, and Lemma~\ref{lem:helpers} would need $2k+1$. So we use only one new vector, but we replace five old columns. Four columns of $B$ are partial sums of old columns. Their differences, the first and the last sum, and one additional relation give back all five old columns. This leaves the fifth place for the new vector.
+
+\begin{lemma}[\lean{exists_indices}]\label{lem:indices}
+Let $k\ge1$, let $x_1,\dots,x_N$ be $k$-sparse vectors in $\R^m$, and let $r\ge1$ and $d\ge0$ be integers with $2kN<(d+1)m$ and $2(r-1)(1+dk)\le m$. Then there are different indices $i_1,\dots,i_r$ such that $\deg(i_s)\le d$ for all $s$, and no code has two nonzero entries at these indices.
+\end{lemma}
+\begin{proof}
+We do not use the other assumptions of this section. Since $\sum_i\deg(i)\le kN$, at most $kN/(d+1)<m/2$ indices have degree larger than $d$. We choose $i_1,\dots,i_r$ one after another among the others. An index that was chosen before excludes itself and all indices that occur with it in one of at most $d$ codes, which are at most $1+dk$ indices. So before each choice fewer than $m/2+(r-1)(1+dk)\le m$ indices are excluded.
+\end{proof}
+
+\begin{proof}[Proof of the lower bound in Theorem~\ref{thm:main} for $3\le k\le6$]
+Lemma~\ref{lem:indices} with $r=5$ and $d=\floor{m/64}$ gives a set $C=\{i_1,\dots,i_5\}$. A code is \emph{affected} if it has a nonzero entry in $C$. There are at most $5m/64$ affected codes, and each has exactly one nonzero entry in $C$. We call an affected code \emph{long} if it has at least $3$ nonzero entries, and \emph{short} otherwise. Let $X$ be the union of $C$ and the supports of all affected codes. Outside $X$ choose two sets $R_1$ and $R_2$ with $k-2$ elements and, for each long code $x_j$, a set $T_j$ with $k-1$ elements, all pairwise disjoint. There is room, since
+\[
+5+\tfrac{5m}{64}\,k+2(k-2)+\tfrac{5m}{64}(k-1)\le13+\tfrac{55}{64}m\le m .
+\]
+For a set $S$ write $e_S=\sum_{l\in S}e_l$. Let $F=\R$, and let $\gamma_j$, for the long codes $x_j$, be algebraically independent over $K$. Let $W$ be spanned by
+\[
+w_0=(e_C+e_{R_1}+e_{R_2},\,0)\qquad\text{and}\qquad w_j=(x_j-e_{T_j},\,-\gamma_j)\ \text{ for all long }x_j .
+\]
+
+We check the conditions of Lemma~\ref{lem:competitor}. Let $v$ be the first part of $w=\beta w_0+\sum_{j\in J}c_jw_j$ with $c_j\ne0$ for $j\in J$, and $t=\abs J$. The $t(k-1)$ entries of $v$ on the sets $T_j$ with $j\in J$ are not zero. If $v$ has at most one nonzero entry, then $t=0$, since $k-1\ge2$, and the second part of $w$ is $0$. This is (b).
+
+For (a) let $\sum_{j\in J}c_j\gamma_j=0$ and $w\ne0$. If $\beta\ne0$, then $v$ is also nonzero on $R_1$ and $R_2$, and at those elements of $C$ that are not used by the codes in $J$. There are at least $5-t$ of these. So $v$ has at least
+\[
+t(k-1)+2(k-2)+(5-t)=2k+1+t(k-2)>2k
+\]
+nonzero entries. Now let $\beta=0$. Then $t\ge1$, and $t\ne1$ because $\gamma_j\ne0$. On $X$ we have $v=\sum_{j\in J}c_jx_j$.
+\begin{itemize}
+\item Let $t=2$ and $J=\{1,2\}$. As $c_1\gamma_1=-c_2\gamma_2$, the entry $v_l$ for $l\in X$ is a nonzero multiple of $\gamma_2x_{1l}-\gamma_1x_{2l}$. This is not $0$ if $x_{1l}\ne0$, as $\gamma_1,\gamma_2$ are linearly independent over $K$. Since $x_1$ is long, there are at least $3$ such places. In total $v$ has at least $2(k-1)+3=2k+1$ nonzero entries.
+\item Let $t=3$ and $J=\{1,2,3\}$. The sets $T_j$ give $3(k-1)\ge2k$ nonzero entries, and we need one more in $X$. If there is none, then $c_1x_1+c_2x_2+c_3x_3=0$. The three codes are nonzero and no two are proportional, so up to a factor there is only one such relation, and we can choose its coefficients in $K$. But then $\sum c_j\gamma_j=0$ is a nontrivial linear relation between the $\gamma_j$ over $K$, which is impossible [\lean{false_of_relation}].
+\item If $t\ge4$, then the sets $T_j$ give at least $4(k-1)>2k$ nonzero entries.
+\end{itemize}
+
+Take $L$ and $A$ from Lemma~\ref{lem:competitor} for $f=1\in F$. Let $B$ agree with $A$ outside $C$, and have in $C$ the columns
+\[
+b_{i_r}=L(e_{\{i_1,\dots,i_r\}}+e_{R_1},\,0)\quad(r=1,2,3,4),\qquad b_{i_5}=L(0,1).
+\]
+Then
+\[
+a_{i_1}=b_{i_1}-\sum_{l\in R_1}a_l,\qquad a_{i_r}=b_{i_r}-b_{i_{r-1}}\ (r=2,3,4),\qquad a_{i_5}=-b_{i_4}-\sum_{l\in R_2}a_l,
+\]
+where the last equation is $L(w_0)=0$. So each $a_i$ with $i\in C$ is a combination of at most $k-1$ columns of $B$. A short affected code has one nonzero entry in $C$ and at most one other, so $Ax_j$ is a combination of at most $k$ columns of $B$. For a long code, $L(w_j)=0$ gives $Ax_j=\gamma_jb_{i_5}+\sum_{l\in T_j}a_l$, which uses $k$ columns of $B$. The codes that are not affected do not use the columns in $C$. As $b_{i_5}$ is not a multiple of a column of $A$, the matrix $B$ is a competitor.
+\end{proof}
+
+\section{A first upper bound}\label{sec:quad}
+
+\subsection{Generic codes}
+Let $S_1,\dots,S_N\subset[m]$ be sets with at most $k$ elements. By \emph{generic codes} on these supports we mean codes $x_j=\sum_{i\in S_j}c_{ji}e_i$, where the numbers $c_{ji}$, for $j\in[N]$ and $i\in S_j$, are algebraically independent. Such a finite family can be extended by further independent numbers, so we can use Lemma~\ref{lem:loss}. The next lemma allows us to assume that $n=2k$.
+
+\begin{lemma}[\lean{WorksForEverySpark.of_two_mul}, \lean{eq_zero_of_dotProduct_code}]\label{lem:twok}
+\begin{enumerate}
+\item Suppose that a list of codes spans $\R^m$. If it works for every spark matrix with $2k$ rows, then it works for every spark matrix with $n\ge2k$ rows.
+\item Generic codes span $\R^m$ if each index lies in at least $k\ge1$ of the supports.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+(i) Let $A$ be a spark matrix with $n$ rows and $Bz_j=Ax_j$ for all $j$. By Lemma~\ref{lem:proj}, applied to the spaces $A_S$ with $\abs S\le2k$, there is a $2k\times n$ matrix $\Pi$ such that $\Pi A$ is spark. As $(\Pi B)z_j=(\Pi A)x_j$, we get $P$ and $D$ with $z_j=D^{-1}P\T x_j$ for all $j$. So $(BD^{-1}P\T-A)x_j=0$ for all $j$. The $x_j$ span $\R^m$, and hence $B=APD$.
+
+(ii) Suppose that $h\ne0$ is orthogonal to all codes. Let $H=\supp h$, and let $V$ be the set of $j$ with $S_j\cap H\ne\emptyset$. Counting pairs, $k\abs H\le\sum_{j\in V}\abs{S_j\cap H}\le k\abs V$. Fix $i_0\in H$. For $j\in V$ we have $\sum_{i\in S_j}c_{ji}h_i/h_{i_0}=0$, and not all $h_i$ with $i\in S_j$ are zero. We apply Corollary~\ref{cor:loss} with the vectors $a_i=h_i/h_{i_0}$ of length one, the empty sets $W_j$ and $G=\{h_i/h_{i_0}:i\in H\setminus\{i_0\}\}$. It gives $\abs V\le\abs H-1$, a contradiction.
+\end{proof}
+
+Let $Bz_j=Ax_j$ for generic codes $x_j$ on supports $S_j$. We call $j$ \emph{good} if $\supp z_j$ explains $S_j$, and \emph{bad} otherwise.
+
+\begin{lemma}[\lean{card_not_spannedBy_le}]\label{lem:bad}
+At most $2nm$ of the $j$ are bad.
+\end{lemma}
+\begin{proof}
+Apply Corollary~\ref{cor:loss} to the columns $a_i$, where $W_j$ is the set of columns $b_t$ with $t\in\supp z_j$ and $G$ is the set of all entries of $A$ and $B$.
+\end{proof}
+
+\subsection{Supports in which pairs are rare}
+
+\begin{lemma}[\lean{exists_supports}]\label{lem:design}
+Let $k\ge2$, $m\ge2k$, and let $t>16m$ be an integer. There are $tm$ subsets of $\Z/m$ with $k$ elements, repetitions allowed, such that each element lies in exactly $tk$ of them, and any two different elements lie together in at most $\frac34tk$ of them.
+\end{lemma}
+\begin{proof}
+For a set $Q\subset\Z/m$ with $k$ elements and $\delta\ne0$, let $\varrho_\delta(Q)$ be the number of $x\in Q$ with $x+\delta\in Q$. This is a number in $[0,k]$. Its average over all such $Q$ is $k(k-1)/(m-1)\le k/2$. We choose $Q_1,\dots,Q_t$ one after another. Let $Z_\delta=\max\bigl(0,\sum_s(\varrho_\delta(Q_s)-\frac k2)\bigr)$, where the sum is over the sets that were already chosen. By the average above, we can choose the next set $Q$ such that $\sum_{\delta\ne0}Z_\delta\,(\varrho_\delta(Q)-\frac k2)\le0$. For real $x,y$ we have $\max(0,x+y)^2\le\max(0,x)^2+2\max(0,x)y+y^2$. With $\abs y\le k/2$ it follows that $\sum_{\delta\ne0}Z_\delta^2$ grows by at most $mk^2/4$. So after $t$ steps
+\[
+Z_\delta^2\le\tfrac14tmk^2<\bigl(\tfrac14tk\bigr)^2 ,
+\]
+and hence $\sum_s\varrho_\delta(Q_s)\le\frac34tk$ for all $\delta\ne0$. Take all translates of $Q_1,\dots,Q_t$. An element lies in $k$ translates of each $Q_s$. Two elements with difference $\delta$ lie together in $\varrho_\delta(Q_s)$ translates of $Q_s$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:quad}]
+Take generic codes on the supports of Lemma~\ref{lem:design} with $t=16m+1$. There are $16m^2+m$ of them. Each index lies in $tk\ge k$ supports, so by Lemma~\ref{lem:twok} we may assume that $n=2k$. Let $A$ be spark and $Bz_j=Ax_j$. By Lemma~\ref{lem:bad} at most $4km$ codes are bad. So each index lies in at least $tk-4km$ supports of good codes. This is more than $\frac34tk$, since $\frac14tk>4km$. By Lemma~\ref{lem:count}, with the good codes as $J$ and $T_j=\supp z_j$, every index is matched by a column of $B$, and Lemma~\ref{lem:conclusion} completes the proof [\lean{worksForEverySpark_code}].
+\end{proof}
+
+\section{Sparsity two}\label{sec:two}
+
+\subsection{The lower bound}
+
+\begin{lemma}[\lean{hasCompetitor_two}]\label{lem:two}
+Let $h\ge1$, $4h^2\le m$ and $n\ge4$. Let $x_1,\dots,x_N$ be $2$-sparse vectors in $\R^m$ with $4N<(h+1)m$, none of which is a nonzero multiple of another one. Then for some spark $n\times m$ matrix $A$ there is a competitor.
+\end{lemma}
+\begin{proof}
+Lemma~\ref{lem:indices} with $k=2$ and $r=d=h$ gives a set $C=\{i_1,\dots,i_h\}$ of indices of degree at most $h$, such that no code has two nonzero entries in $C$. Here $2(h-1)(1+2h)\le4h^2\le m$. Call the codes with a nonzero entry in $C$ affected. There are at most $h^2$. Let $i_{r(j)}$ be the only element of $C$ in the support of the affected code $x_j$, and let $\xi_j$ be the entry there.
+
+We give each affected code a colour $\chi(j)\in[h]$, which says which new vector is used to explain it, such that
+\begin{itemize}
+\item two affected codes with the same $r(j)$ have different colours, and
+\item two affected codes with only one nonzero entry have different colours.
+\end{itemize}
+For this, note that for each $s$ there is at most one affected code with $r(j)=s$ and only one nonzero entry. We give it the colour $s$. We then complete the colouring for each $s$ separately, which is possible since $\deg(i_s)\le h$ [\lean{exists_colour}].
+
+Choose a private index $p_j$ for each affected code, outside $C$ and outside the supports of all affected codes. This needs $h+2h^2+h^2\le4h^2\le m$ indices in total. Let $K$ be the field generated by the entries of all codes, and let the numbers $\gamma_j$ be algebraically independent over $K$. Let $F$ have the basis $f_1,\dots,f_h$, and let $W\subset\R^m\times F$ be spanned by
+\[
+w_j=(x_j-e_{p_j},\,-\gamma_jf_{\chi(j)})\qquad\text{for all affected }x_j .
+\]
+
+We check the conditions of Lemma~\ref{lem:competitor}. Let $v$ be the first part of $w=\sum_{j\in J}c_jw_j$ with all $c_j\ne0$ and $\abs J=t\ge1$. At the $t$ private indices $v$ is not zero. If $t=1$, then $v$ is also nonzero at $i_{r(j)}$. This shows (b).
+
+For (a) let the second part of $w$ be $0$. Then for each colour the sum of the $c_j\gamma_j$ over the $j\in J$ of this colour is $0$. So no colour occurs exactly once in $J$. We have to find at least $5$ nonzero entries of $v$. This is clear for $t\ge5$, and $t=1$ is impossible.
+
+If all codes in $J$ have the same colour, then their numbers $r(j)$ are different, and $v$ has the entries $c_j\xi_j\ne0$ at the indices $i_{r(j)}$. This gives $2t$ nonzero entries, which is enough for $t\ge3$. For $t=2$ and $J=\{1,2\}$ we have $4$ such entries. One of the two codes has a nonzero entry at some $l\notin C$, because they have the same colour. As $c_1\gamma_1=-c_2\gamma_2$, the entry $v_l$ is a nonzero multiple of $\gamma_2x_{1l}-\gamma_1x_{2l}$, which is not $0$.
+
+The only other case is that $t=4$ and there are two colours, each of which occurs twice. We have to show that $v$ has a nonzero entry in $C$. Suppose that it does not. Then each number $r(j)$ with $j\in J$ also occurs at least twice. Two codes of the same colour have different $r(j)$. So we can write $J=\{1,2,3,4\}$ such that $1,2$ have one colour and $3,4$ the other one, and $r(1)=r(3)$ and $r(2)=r(4)$. Then
+\[
+c_1\gamma_1=-c_2\gamma_2,\qquad c_3\gamma_3=-c_4\gamma_4,\qquad c_1\xi_1=-c_3\xi_3,\qquad c_2\xi_2=-c_4\xi_4 .
+\]
+Eliminating the $c_j$ we get $\gamma_1\gamma_4\,\xi_2\xi_3=\gamma_2\gamma_3\,\xi_1\xi_4$. This is not possible, since the $\xi_j$ are nonzero elements of $K$ and the $\gamma_j$ are algebraically independent over $K$ [\lean{false_of_grid}].
+
+Take $L$ and $A$ from Lemma~\ref{lem:competitor} for $f=f_1$. Let $B$ have the column $L(0,f_s)$ at $i_s$ for $s\in[h]$, and agree with $A$ outside $C$. For an affected code, $L(w_j)=0$ says that $Ax_j=\gamma_jb_{i_{\chi(j)}}+a_{p_j}$, which uses two columns of $B$. The other codes do not use the columns in $C$. So $B$ is a competitor.
+\end{proof}
+
+\begin{proof}[Proof of the lower bound in Theorem~\ref{thm:two}]
+Let $N\le m^{3/2}/8$. If $N<m$, use Proposition~\ref{prop:single}. Otherwise put $h=\floor{4N/m}\ge4$. Then $4h^2\le64N^2/m^2\le m$ and $4N<(h+1)m$. As in Section~\ref{sub:prep} we may assume that no code is a nonzero multiple of another one. Lemma~\ref{lem:two} shows that the list does not work for all spark matrices.
+\end{proof}
+
+\subsection{The upper bound}
+The supports are the $m$ edges $\{i,i+1\}$ of the cycle $\Z/m$, and on each edge we put $H=\ceil{16\sqrt m\,}$ codes. All $mH$ codes together are generic.
+
+\begin{lemma}[\lean{card_bad_codes_le}]\label{lem:edge}
+Let $k=2$ and $n=4$, let $A$ be spark, and let $Bz_j=Ax_j$ for generic codes $x_j$. Let $U$ be the set of columns of $B$ that match no index. Let $p\ne q$, and let $V$ be a set of bad codes with support $\{p,q\}$. Then $\abs V\le5\abs U+8$.
+\end{lemma}
+\begin{proof}
+Let $j\in V$ and $T_j=\supp z_j$. Suppose first that no element of $T_j$ lies in $U$. Then $Ax_j=Bz_j$ is a combination of at most two columns of $A$ that are multiples of columns $b_t$ with $t\in T_j$. By uniqueness these are $a_p$ and $a_q$, so $T_j$ explains $\{p,q\}$, which is not the case. So $T_j$ contains an element of $U$.
+
+If $T_j\subset U$, we use Corollary~\ref{cor:loss}, where we replace all $a_i$ with $i\ne p,q$ by $0$. Here $G$ consists of the entries of $a_p$, $a_q$ and all $b_t$ with $t\in U$, which are at most $4\abs U+8$ numbers. So there are at most $4\abs U+8$ such codes.
+
+It remains to show that there are at most $\abs U$ codes $j\in V$ with $T_j=\{t,l\}$, where $t\in U$ and $l$ matches an index $i$. Here $i\ne p$, since otherwise $B_{T_j}$ would contain $a_p$ and $Ax_j$, and hence $a_q$, and $j$ would be good. In the same way $i\ne q$. So
+\[
+yb_t=c_{jp}a_p+c_{jq}a_q+ea_i
+\]
+with real numbers $y\ne0$ and $e$. Suppose that a second such code $j'$ has the same $t$, with numbers $y'$, $e'$ and $i'$. We multiply the two equations by $y'$ and $y$ and subtract. This gives a linear relation between $a_p,a_q,a_i,a_{i'}$, and these are at most four columns of $A$. As $i,i'\notin\{p,q\}$, the coefficients of $a_p$ and $a_q$ must be zero. So $y'c_{jp}=yc_{j'p}$ and $y'c_{jq}=yc_{j'q}$, and hence $c_{jp}c_{j'q}=c_{j'p}c_{jq}$. This contradicts algebraic independence.
+\end{proof}
+
+\begin{proof}[Proof of the upper bound in Theorem~\ref{thm:two}]
+Each index lies in $2H\ge2$ supports, so by Lemma~\ref{lem:twok} we may assume that $n=4$. Let $A$ be spark and $Bz_j=Ax_j$. We call an edge \emph{good} if it is explained by a set of at most two columns of $B$. Let $t$ be the number of edges that are not good, and suppose that $t\ge1$. All codes on these edges are bad, so $tH\le8m$ by Lemma~\ref{lem:bad}.
+
+Let $M$ be the set of indices that no column of $B$ matches. Two different indices lie together in at most one edge. By Lemma~\ref{lem:count} the sum of $\abs{S\cap M}$ over all good edges $S$ is at most $\abs M$. The sum over all edges is $2\abs M$, and an edge that is not good contributes at most $2$. So $2\abs M\le\abs M+2t$. As in the proof of Lemma~\ref{lem:count}, the set $U$ of columns that match no index satisfies $\abs U\le\abs M\le2t$.
+
+Now Lemma~\ref{lem:edge}, for the $H$ codes on an edge that is not good, gives $H\le5\abs U+8\le10t+8$. So $H^2\le10tH+8H\le80m+8H$. But $H^2\ge256m$ and $H\ge32$, so $8H\le H^2/4$ and $80m+8H\le\frac5{16}H^2+\frac14H^2<H^2$. This is a contradiction, and hence $t=0$. Every index lies in two edges, and all edges are good. By Lemma~\ref{lem:count} with $\Lambda=1$ every index is matched, and Lemma~\ref{lem:conclusion} completes the proof.
+\end{proof}
+
+\section{\texorpdfstring{An upper bound of order $m^2/k+km$}{An upper bound of order m\texttwosuperior/k + km}}\label{sec:upper}
+
+In this section we prove the upper bound in Theorem~\ref{thm:main}. Let $k\ge3$ and $m\ge2k$. If $m<256k$, then $16m^2+m\le17m^2\le17\cdot256km<2^{19}km$, and Theorem~\ref{thm:quad} is enough. So let
+\[
+m\ge256k,\qquad b=\floor{3k/2},\qquad s=64k .
+\]
+Then $\frac23\le\frac kb\le\frac34$, since $k\ge3$. The supports of the codes come in blocks, which are subsets of $[m]$ with $b$ elements. In each block there are $s$ supports. We first choose the supports in a block, then the blocks.
+
+\subsection{Zero patterns of matrices of low rank}
+
+\begin{lemma}[\lean{card_patterns_le}]\label{lem:patterns}
+Let $\mathcal E$ be the family of all sets $E\subset[b]\times[s]$ with $t$ elements for which some real $b\times s$ matrix of rank at most $r$ is nonzero exactly at the places in $E$. Then
+\[
+\abs{\mathcal E}\cdot32^{2t}\le33^{\,2t+r(b+s)} .
+\]
+\end{lemma}
+\begin{proof}
+We follow \cite{RBG}. Such a matrix is a product of a $b\times r$ and an $r\times s$ matrix. So its entries are quadratic forms $f_{ij}$ in the $p=r(b+s)$ entries of the two factors. For $E\in\mathcal E$ let $f_E$ be the product of the $f_{ij}$ with $(i,j)\in E$. This is a form of degree $2t$ in $p$ variables. At a point that belongs to a matrix with the pattern $E$, the value of $f_E$ is not $0$, but $f_{E'}$ is $0$ for all other $E'\in\mathcal E$, since $E'$ has the same size as $E$ and is not contained in it. Hence the forms $f_E$ are linearly independent, and $\abs{\mathcal E}$ is at most the dimension $\binom{p+2t}{2t}$ of the space of all polynomials of degree at most $2t$ in $p$ variables. By the binomial theorem, $\binom{p+2t}{2t}32^{2t}\le(32+1)^{p+2t}$.
+\end{proof}
+
+\subsection{The supports inside a block}
+
+\begin{lemma}[\lean{exists_block}]\label{lem:block}
+There are subsets $S_1,\dots,S_s$ of $[b]$ with $k$ elements such that
+\begin{enumerate}
+\item each element of $[b]$ lies in at least $32k$ of them, and
+\item for each integer $r\ge1$ and all vectors $w_1,\dots,w_s$ in a subspace of $\R^b$ of dimension at most $r$, there are fewer than $8k$ indices $j$ with
+\[
+\abs{\supp w_j}\ge4096\,r\qquad\text{and}\qquad\abs{\supp w_j\setminus S_j}\le\tfrac1{64}\abs{\supp w_j}.
+\]
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Choose the sets independently and uniformly among all sets with $k$ elements.
+
+(i) Fix an element $i$ and let $\nu$ be the number of $j$ with $i\in S_j$. Since $i\in S_j$ with probability $k/b\ge\frac23$, the expectation of $2^{-\nu}$ is at most $(1-\frac12\cdot\frac23)^s=(\frac23)^{64k}$. So $\nu<32k$ has probability at most $2^{32k}(\frac23)^{64k}\le16^{-k}$. The probability that (i) fails is at most $b\,2^{32k}(\frac23)^{64k}\le b\,16^{-k}$.
+
+(ii) Suppose that (ii) fails for $r$ and $w_1,\dots,w_s$. Then $r\le b$, because a support has at most $b$ elements. Take $w_j$ as column $j$ of a $b\times s$ matrix if $j$ satisfies the two conditions, and $0$ otherwise. The matrix has rank at most $r$. Let $E$ be the set of its nonzero places, $E_j=\{i:(i,j)\in E\}\subset[b]$, and $t=\abs E$. Then
+\begin{equation}\label{eq:fail}
+t\ge8k\cdot4096\,r=512\,rs\qquad\text{and}\qquad\sum_j\abs{E_j\setminus S_j}\le\frac t{64}.
+\end{equation}
+Fix $E$, and let $\theta=(\frac{23}{24})^{64}$. A given set with $c$ elements is contained in $S_j$ with probability at most $(k/b)^c\le(\frac34)^c$. We expand the product $\theta^{\abs{E_j\setminus S_j}}=\prod_{i\in E_j}\bigl(\theta+(1-\theta)\mathbf 1_{\{i\in S_j\}}\bigr)$. So its expectation is at most $(\theta+\frac34(1-\theta))^{\abs{E_j}}$. If \eqref{eq:fail} holds, then $(\frac{24}{23})^t\prod_j\theta^{\abs{E_j\setminus S_j}}\ge1$. Therefore \eqref{eq:fail} has probability at most
+\[
+\Bigl(\tfrac{24}{23}\bigl(\theta+\tfrac34(1-\theta)\bigr)\Bigr)^t\le\bigl(\tfrac45\bigr)^t ,
+\]
+since $(\frac{24}{23})^{16}>1.97$ and $1.97^4>15$ give $\theta<\frac1{15}$. By Lemma~\ref{lem:patterns} there are at most $(\frac{33}{32})^{2t}\,33^{r(b+s)}$ sets $E$ for given $r$ and $t$. Here $r(b+s)\le2rs\le t/256$, and $33^{1/256}\le\frac{1120}{1089}$, by the first three terms of the expansion of $(1+\frac{31}{1089})^{256}$. So the probability that \eqref{eq:fail} holds for one of these $E$ is at most
+\[
+\Bigl(\tfrac{1089}{1024}\cdot\tfrac{1120}{1089}\cdot\tfrac45\Bigr)^t=\bigl(\tfrac78\bigr)^t\le\bigl(\tfrac78\bigr)^{512s}.
+\]
+We add this over $1\le r\le b$ and $512rs\le t\le bs$. The probability that (i) or (ii) fails is at most $b\,16^{-k}+b(bs+1)(\frac78)^{512s}$. As $b\le2^k$, $b\le s$ and $(\frac78)^8<\frac12$, this is at most $2^{-3k}+2s^32^{-64s}<1$ (see [\lean{failure_lt_one}], where the first term is $b\,2^{32k}(\frac23)^{64k}$).
+\end{proof}
+
+\subsection{The blocks}
+
+\begin{lemma}[\lean{exists_blocks}]\label{lem:place}
+Let $128b\le m$, let $g$ be an integer and $\lambda=gb/m$. Suppose that $\lambda\ge4096\mu$ for some $\mu>0$ with $\mu^2\ge4m$. Then there are subsets $U_1,\dots,U_g$ of $[m]$ with $b$ elements such that
+\begin{enumerate}
+\item any two different elements lie together in at most $\lambda/16$ of them, and
+\item each nonempty set $R\subset[m]$ with $32\abs Rb\le m$ meets at least $\frac12\lambda\abs R$ of them.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Choose the sets independently and uniformly.
+
+(i) Let $\nu$ be the number of blocks that contain two given elements. One block contains both with probability at most $(b/m)^2\le\frac1{128}\cdot\frac bm$. So the expectation of $e^\nu$ is at most $(1+2(b/m)^2)^g\le e^{\lambda/64}$, and $\nu>\lambda/16$ has probability at most $e^{\lambda/64-\lambda/16}=e^{-3\lambda/64}$. There are at most $m^2$ pairs.
+
+(ii) Let $\nu$ be the number of blocks that meet $R$, and $y=\abs Rb/m\le\frac1{32}$. A block is disjoint from $R$ with probability at most
+\[
+\Bigl(1-\frac bm\Bigr)^{\abs R}\le\frac1{1+y}\le1-\frac{32}{33}\,y .
+\]
+So the expectation of $e^{-\nu}$ is at most $\bigl(1-(1-e^{-1})\frac{32}{33}y\bigr)^g\le e^{-\frac6{10}yg}=e^{-\frac6{10}\lambda\abs R}$, and $\nu<\frac12\lambda\abs R$ has probability at most $e^{-\lambda\abs R/10}$. The sum of this over all nonempty $R$ is at most $(1+e^{-\lambda/10})^m-1$.
+
+Since $\lambda\ge4096\mu\ge8192\sqrt m$ and $\log m\le\sqrt m$, we have $m^2e^{-3\lambda/64}\le e^{-382\sqrt m}$ and $me^{-\lambda/10}\le e^{-818\sqrt m}$. So the sum of the two bounds is less than $1$ [\lean{place_failure_lt_one}].
+\end{proof}
+
+\subsection{The list}\label{sub:list}
+Put
+\[
+\mu=\frac mk+k\ge2\sqrt m,\qquad g=\Bigl\lceil\frac{4096\,\mu m}b\Bigr\rceil,\qquad\lambda=\frac{gb}m\ge4096\,\mu .
+\]
+Take blocks $U_1,\dots,U_g$ from Lemma~\ref{lem:place}. In each block put a copy of the sets of Lemma~\ref{lem:block}, by a bijection from $[b]$ to the block. This gives $N=gs$ supports. As $k/b\le\frac34$,
+\[
+N\le\Bigl(\frac{4096\,\mu m}b+1\Bigr)64k\le196608\,\mu m+64k\le2^{19}\mu m=2^{19}\Bigl(\frac{m^2}k+km\Bigr).
+\]
+Take generic codes $x_1,\dots,x_N$ on these supports $S_1,\dots,S_N$. In a block that contains $i$, the index $i$ lies in at least $32k$ supports. By Lemma~\ref{lem:place}(ii) with $R=\{i\}$ each index lies in some block. So by Lemma~\ref{lem:twok} we may assume that $n=2k$. Two different indices lie together in at most $s\lambda/16=4k\lambda$ supports. As this is a bound for an integer, it holds with $\Lambda=\floor{4k\lambda}$.
+
+Let $A$ be spark with $2k$ rows and $Bz_j=Ax_j$ for all $j$. Let $M$ be the set of indices that no column of $B$ matches, and suppose that
+\[
+r=\abs M\ge1 .
+\]
+In the rest of this section we derive a contradiction. Then every index is matched, and Lemma~\ref{lem:conclusion} proves the theorem.
+
+The data and the matched indices do not change if we permute and rescale the columns of $B$, and change the $z_j$ accordingly. So we may assume that $b_i=a_i$ for all $i\notin M$ [\lean{exists_normalized}]. We split $z_j$ into its parts $z_j'$ outside $M$ and $v_j$ on $M$, and put $u_j=x_j-z_j'$. Then
+\begin{equation}\label{eq:rel}
+Au_j=Bv_j,\qquad\supp v_j\subset M\qquad(1\le j\le N).
+\end{equation}
+Good and bad codes are defined as in Section~\ref{sec:quad}.
+
+\subsection{Losses}
+Lemma~\ref{lem:bad} counts each bad code once. We now count a code with a weight $\ell_j$. This is the number of columns of $A$ that have to be added to the columns $b_t$ with $t\in\supp z_j$ until their span contains $A_{S_j}$.
+
+\begin{lemma}[\lean{exists_loss}]\label{lem:losses}
+There are integers $\ell_1,\dots,\ell_N\ge0$ with $\sum_j\ell_j\le4km$ such that $\ell_j\ge1$ for all bad $j$, and $\abs{\supp z_j'\setminus S_j}\le\ell_j$ for all $j$.
+\end{lemma}
+\begin{proof}
+Let $I_j\subset S_j$ be a smallest set such that $A_{S_j}$ is contained in the span of the $b_t$ with $t\in\supp z_j$ and the $a_i$ with $i\in I_j$. Put $\ell_j=\abs{I_j}$. Since $I_j$ is minimal, Lemma~\ref{lem:loss} applies, where $W_j$ is the set of the $b_t$ with $t\in\supp z_j$ and $G$ is the set of the entries of $A$ and $B$. It gives $\sum_j\ell_j\le2\cdot2k\cdot m$. If $j$ is bad, then $I_j\ne\emptyset$.
+
+Let $P=\supp z_j'$. For $i\in P$ we have $a_i=b_i$, and $i\in\supp z_j$. So all $a_i$ with $i\in S_j\cup P$ lie in a space that is spanned by $\abs{\supp z_j}+\abs{I_j}\le k+\ell_j$ vectors. They are linearly independent, since $\abs{S_j\cup P}\le2k$. Hence $k+\abs{P\setminus S_j}=\abs{S_j\cup P}\le k+\ell_j$.
+\end{proof}
+
+\begin{lemma}[\lean{exists_common_relation}]\label{lem:common}
+Let $J$ be a set of more than $r$ pairs $(u,v)$ of vectors in $\R^m$ with $Au=Bv$ and $\supp v\subset M$. If the union of the supports of all these $u$ has at most $2k$ elements, then the pairs in $J$ are linearly dependent in $\R^m\times\R^m$.
+\end{lemma}
+\begin{proof}
+There is a nontrivial combination of the pairs in which the second part vanishes, since all $v$ lie in a space of dimension $r$. Then $A$ maps the first part to $0$. It has at most $2k$ nonzero entries, so it is $0$.
+\end{proof}
+
+This also holds for families of pairs in which a pair occurs twice.
+
+\subsection{Short relations}
+The relations \eqref{eq:rel} with few nonzero entries in $u_j$ can be described by few numbers. There are two reasons for this, and so two thresholds. If $u_j$ has $O(r)$ nonzero entries, then a basis of such relations has few nonzero entries in total. If it has at most $k/(2r)$, then any $r+1$ such relations are dependent. We call a vector $u\in\R^m$ \emph{short} [\lean{Short}] if
+\[
+\abs{\supp u}\le8192\,r\qquad\text{or}\qquad\abs{\supp u}\le\frac k{2r}.
+\]
+
+\begin{lemma}[\lean{exists_short_basis}, \lean{card_short_le}]\label{lem:short}
+At most $16386\,mr$ bad codes have a short $u_j$.
+\end{lemma}
+\begin{proof}
+Let $\mathcal R$ be the set of all pairs $(u,v)$ with $Au=Bv$, $\supp v\subset M$ and $u$ short. Let $T\subset\mathcal R$ be a basis of the span of $\mathcal R$, and let $G$ be the set of all nonzero entries of the pairs in $T$. We claim that $\abs G\le16386\,mr$.
+
+If $k\le16384\,r^2$, then $k/(2r)\le8192\,r$. So each pair in $\mathcal R$ has at most $8192r+r$ nonzero entries, and $\abs T\le2m$. If $k>16384\,r^2$, then every short $u$ has at most $k/(2r)$ nonzero entries. For $r+1$ pairs in $T$ the union of the supports of the first parts has at most $(r+1)k/(2r)\le k$ elements, so these pairs would be dependent by Lemma~\ref{lem:common}. Hence $\abs T\le r$ and
+\[
+\abs G\le r\Bigl(\frac k{2r}+r\Bigr)=\frac k2+r^2\le16386\,mr .
+\]
+
+Now let $V$ be the set of bad $j$ for which $u_j$ is short. In $\R^m\times\R^m$ put $\bar a_i=(e_i,0)$ for all $i$, and $\bar b_t=(e_t,0)$ for $t\notin M$ and $\bar b_t=(0,e_t)$ for $t\in M$. Let $W_j$ consist of $T$ and the $\bar b_t$ with $t\in\supp z_j$. By the definition of $u_j$ and $v_j$,
+\[
+\sum_{i\in S_j}c_{ji}\bar a_i=(x_j,0)=(u_j,v_j)+(z_j',-v_j) .
+\]
+For $j\in V$ the first pair lies in the span of $T$, and the second in the span of the $\bar b_t$ with $t\in\supp z_j$. So the sum lies in the span of $W_j$. Suppose that $\bar a_i\in\spn W_j$ for all $i\in S_j$. The linear map $(u,v)\mapsto Au-Bv$ vanishes on $T$, sends $\bar a_i$ to $a_i$, and sends $\bar b_t$ to $b_t$ or $-b_t$. So $a_i$ lies in the span of the $b_t$ with $t\in\supp z_j$ for all $i\in S_j$, and $j$ is good, a contradiction. Therefore Corollary~\ref{cor:loss} applies to the vectors $\bar a_i$ and the sets $W_j$, and gives $\abs V\le\abs G$.
+\end{proof}
+
+\subsection{Long relations}
+By Lemma~\ref{lem:losses} at most
+\begin{equation}\label{eq:high}
+\frac{4km}{k/(256r)}=1024\,mr
+\end{equation}
+codes satisfy $\ell_j\ge k/(256r)$. We say that these have a \emph{high loss}.
+
+\begin{lemma}[\lean{card_long_lt}]\label{lem:long}
+In each block there are fewer than $8k$ codes that do not have a high loss and for which $u_j$ is not short.
+\end{lemma}
+\begin{proof}
+Let $V$ be the set of these codes in the block $U$, and let $w_j\in\R^U$ be the restriction of $u_j$ to $U$. The support $S_j$ of $x_j$ is contained in $U$. So outside $S_j$, and in particular outside $U$, the vector $u_j=x_j-z_j'$ has at most $\abs{\supp z_j'\setminus S_j}\le\ell_j$ nonzero entries.
+
+We claim that the $w_j$ with $j\in V$ span a space of dimension at most $r$. Take $r+1$ of them. The union of the supports of the corresponding $u_j$ has at most
+\[
+b+(r+1)\frac k{256r}\le\frac{3k}2+\frac k{128}\le2k
+\]
+elements. By Lemma~\ref{lem:common} there is a nontrivial linear relation between the pairs $(u_j,v_j)$, and hence between the $w_j$.
+
+As $u_j$ is not short, $\abs{\supp u_j}>8192\,r$ and $\abs{\supp u_j}>k/(2r)>128\,\ell_j$. So
+\[
+\abs{\supp w_j}\ge\abs{\supp u_j}-\ell_j\ge4096\,r,\qquad\abs{\supp w_j\setminus S_j}\le\ell_j\le\tfrac1{64}\abs{\supp w_j}.
+\]
+We apply Lemma~\ref{lem:block}(ii) to the $w_j$, where we replace $w_j$ by $0$ for the codes of the block that are not in $V$. It gives $\abs V<8k$.
+\end{proof}
+
+\subsection{End of the proof}
+By Lemma~\ref{lem:count} for the good codes,
+\begin{equation}\label{eq:goodM}
+\sum_{i\in M}\Abs{\{j\text{ good}:i\in S_j\}}\le r\Lambda\le4k\lambda r .
+\end{equation}
+By Lemma~\ref{lem:block}(i), in each block that meets a set $R$, at least $32k$ codes have a support that meets $R$. We say that these codes meet $R$. We also recall that $k\lambda\ge4096(m+k^2)$.
+
+\emph{Few missing columns: $32rb\le m$.} Let $Y$ be the number of blocks that meet $M$. Then $Y\ge\frac12\lambda r$ by Lemma~\ref{lem:place}(ii). In each of them at least $32k$ codes meet $M$, and by Lemma~\ref{lem:long} at least $24k$ of these have a high loss or a short $u_j$. Such a code is good, or has a high loss, or is bad with a short $u_j$. By \eqref{eq:goodM}, \eqref{eq:high} and Lemma~\ref{lem:short},
+\[
+12k\lambda r\le24kY\le4k\lambda r+1024\,mr+16386\,mr .
+\]
+So $8k\lambda\le17410\,m$. But $8k\lambda\ge32768\,m$, a contradiction.
+
+\emph{Many missing columns: $32rb>m$.} Let $a=\floor{m/(32b)}\ge1$. Then $a\le r$. Take the $a$ elements of $M$ for which the number of good $j$ with $i\in S_j$ is smallest, and let $R$ be the set of these. By \eqref{eq:goodM} at most $a\Lambda\le4k\lambda a$ good codes meet $R$. By Lemma~\ref{lem:losses} there are at most $4km$ bad codes. On the other hand, at least $\frac12\lambda a$ blocks meet $R$, and in each of them at least $32k$ codes meet $R$. So
+\[
+16k\lambda a\le4k\lambda a+4km,\qquad\text{that is,}\qquad3\lambda a\le m .
+\]
+Since $k\lambda\ge4096k^2$, this gives $12288\,ka\le m$. But $m<32b(a+1)\le64ab\le96ka$, a contradiction. This proves the upper bound in Theorem~\ref{thm:main}.\qed
+
+\section{Almost every dictionary}\label{sec:ae}
+
+In this section we prove $\Nae(n,m,k)\le2m$. We say that a real number is \emph{algebraic over} a set $X$ of real numbers if it is algebraic over $\Q(X)$.
+
+\subsection{Generic matrices}
+
+\begin{lemma}[\lean{ae_algebraicIndependent}, \lean{sparkCondition_of_algebraicIndependent}]\label{lem:aegen}
+Let $c$ be a finite family of algebraically independent real numbers. For almost every $n\times m$ matrix $A$, the entries of $A$ and the numbers in $c$ are together algebraically independent. If $n\ge2k$ and the entries of $A$ are algebraically independent, then $A$ is spark.
+\end{lemma}
+\begin{proof}
+There are countably many nonzero polynomials $Q$ with rational coefficients. For each of them, $Q(\cdot,c)$ is not the zero polynomial, since $c$ is algebraically independent. So its zeros form a set of measure zero. For the second claim, any $2k$ columns contain a $2k\times2k$ minor, which is a nonzero polynomial with integer coefficients in the entries of $A$.
+\end{proof}
+
+\begin{lemma}[\lean{mem_algClosure_of_injective}]\label{lem:jac}
+Let $\Theta$ be a finite set, $\rho\ge0$ an integer and $\Phi\colon\R^\Theta\to\R^\rho$ a polynomial map with rational coefficients whose derivative is injective at one point. If the entries of $\theta\in\R^\Theta$ are algebraically independent, then each of them is algebraic over the entries of $\Phi(\theta)$.
+\end{lemma}
+\begin{proof}
+We can choose $\abs\Theta$ components of $\Phi$ such that their derivative at the given point is bijective. The image of these components contains an open set, so no nonzero polynomial with rational coefficients vanishes on it. Hence the values of the components at $\theta$ are algebraically independent. The field $\Q(\theta)$ has transcendence degree $\abs\Theta$ and contains these $\abs\Theta$ values, so it is algebraic over them.
+\end{proof}
+
+\subsection{Cyclic intervals}
+We identify $[m]$ with $\Z/m$. The supports are the $2m$ intervals
+\[
+F_i=\{i,i+1,\dots,i+k-1\},\qquad G_i=\{i-k+1,\dots,i\}\qquad(i\in\Z/m).
+\]
+As sets, $G_i=F_{i-k+1}$, so each interval is used twice. But we use the codes on $F_i$ and on $G_i$ in different ways. The next lemma is about derivatives. It considers special codes on these supports, one of which is left out.
+
+\begin{lemma}[\lean{mem_span_singleton}]\label{lem:rigid}
+Let $A$ be a spark $n\times m$ matrix and let $i\in\Z/m$. Let $A'$ be an $n\times m$ matrix with columns $a_j'$ such that
+\begin{enumerate}
+\item $a_j'\in A_{F_j}$ for all $j\ne i$,
+\item $a_i'\in A_{G_i}$, and
+\item for all $j\ne i$, the vector $a_j'+a_i'$ lies in $A_{G_j}$ if $i\in G_j$, and $a_j'$ lies in $A_{G_j}$ if $i\notin G_j$.
+\end{enumerate}
+Then $a_j'$ is a multiple of $a_j$ for every $j$.
+\end{lemma}
+\begin{proof}
+We show by induction on $\sigma$ that $a_i'$ is a combination of the columns $a_{i-k+1+\sigma},\dots,a_i$, for $0\le\sigma\le k-1$. For $\sigma=0$ this is (ii). Let it be true for $\sigma-1$, and put $j=i+\sigma$. Then $i\in G_j$, so (i) and (iii) give $a_i'\in A_U$ with
+\[
+U=F_j\cup G_j=\{i+\sigma-k+1,\dots,i+\sigma+k-1\}.
+\]
+By induction $a_i'\in A_P$ with $P=\{i-k+\sigma,\dots,i\}$. All elements of $P$ but the first lie in $U$. So $P\cup U$ consists of $2k$ consecutive elements, which are different because $m\ge2k$. As $A$ is spark, $a_i'\in A_{P\cap U}$. The first element of $P$ is not in $U$, so this is the claim for $\sigma$.
+
+For $\sigma=k-1$ we get that $a_i'$ is a multiple of $a_i$. Now let $j\ne i$. Then $a_j'\in A_{G_j}$, because $a_i\in A_{G_j}$ if $i\in G_j$. So $a_j'\in A_{F_j}\cap A_{G_j}$. The set $F_j\cup G_j$ has $2k-1$ elements and $F_j\cap G_j=\{j\}$, so $a_j'$ is a multiple of $a_j$.
+\end{proof}
+
+\subsection{A competitor cannot adapt}
+We take generic codes on the $2m$ intervals. Their $2mk$ entries on the supports are algebraically independent, and by Lemma~\ref{lem:aegen}, for almost every $A$ these are also independent together with the entries of $A$. We fix such an $A$. It is spark.
+
+\begin{proposition}[\lean{spannedBy_of_generic}]\label{prop:adapt}
+Let the entries of $A$ and the entries of the $2m$ codes $x_h$ on their intervals be together algebraically independent, and let $Bz_h=Ax_h$ for all $h$, with codes $z_h$. Let $i\in\Z/m$, and let $x=x_q$ be the code on $F_i$ and $z=z_q$. Then $\supp z$ explains $F_i$.
+\end{proposition}
+\begin{proof}
+Let $\mathcal X$ be the set of the other $2m-1$ codes. Choose a spark matrix $A_0$, and for each column $t$ a row $p(t)$ in which column $t$ of $A_0$ is not zero.
+
+\emph{Step 1.} All entries of $A$ and the entries of the codes in $\mathcal X$ on their supports are algebraic over the data $Ax'$, with $x'\in\mathcal X$, and the $m$ entries of $A$ at the places $(p(t),t)$. To see this, consider the polynomial map $\Phi$ that sends the entries of a matrix and of $2m-1$ codes on the given supports to the data and to the $m$ entries at the places $(p(t),t)$. By Lemma~\ref{lem:jac} we have to find a point where its derivative is injective. We take the matrix $A_0$ and the codes
+\[
+e_j\ \text{ on }F_j\ (j\ne i),\qquad e_i\ \text{ on }G_i,\qquad e_j+e_i\ \text{ on }G_j\text{ if }i\in G_j,\qquad e_j\ \text{ on }G_j\text{ if }i\notin G_j ,
+\]
+where $j\ne i$ also in the last two. Let the derivative vanish in the direction of a matrix $A'$ and of vectors $x''$ that are supported on the same intervals. Then $A'x'+A_0x''=0$ for each of these codes $x'$. So $A'x'$ lies in the span of the columns of $A_0$ in the interval that belongs to $x'$, which may be larger than the support of $x'$. These are the conditions of Lemma~\ref{lem:rigid}, so $a_t'$ is a multiple of column $t$ of $A_0$ for every $t$. As the entry of $A'$ at $(p(t),t)$ is $0$, it follows that $A'=0$. Then $A_0x''=0$ and $x''=0$, because $A_0$ is spark.
+
+\emph{Step 2.} Suppose that $\supp z$ does not explain $F_i$, say $a_{i_0}\notin B_{\supp z}$ with $i_0\in F_i$. We scale the columns of $B$. If $b_t\ne0$, choose a nonzero entry of $b_t$, divide $b_t$ by it, and multiply all entries $z_{ht}$ with it. If $b_t=0$, replace all $z_{ht}$ by $0$. We get a matrix $\tilde B$ and vectors $\tilde z_h$, with the same data. Let $X$ be the set that consists of
+\begin{itemize}
+\item the entries of $\tilde B$, except for one entry $1$ in each nonzero column and one entry $0$ in each zero column, which are at most $(n-1)m$ numbers,
+\item the nonzero entries of the $\tilde z_h$ that belong to codes in $\mathcal X$, which are at most $k(2m-1)$ numbers,
+\item the $m$ entries of $A$ at the places $(p(t),t)$, and
+\item the $k-1$ entries of $x$ in $F_i\setminus\{i_0\}$.
+\end{itemize}
+The data of the codes in $\mathcal X$ lie in the field $\Q(X)$, because they are the products of $\tilde B$ with the $\tilde z_h$. By Step~1 all entries of $A$ and of the codes in $\mathcal X$ are algebraic over $X$. The last missing number is the entry $c$ of $x$ at $i_0$. The vector $a_{i_0}$ is not in the span of the columns $\tilde b_t$ with $t\in\supp z$. So there is a linear form $\varphi$, with coefficients that are algebraic over $X$, that vanishes on these $\tilde b_t$ but not on $a_{i_0}$. As $Ax=Bz$ lies in the span of the $\tilde b_t$, we get
+\[
+c\,\varphi(a_{i_0})=-\sum_{l\in F_i\setminus\{i_0\}}x_{ql}\,\varphi(a_l) ,
+\]
+and $c$ is algebraic over $X$ too. So all $nm+2mk$ entries of $A$ and of the codes on their supports are algebraic over $X$. They are algebraically independent, but
+\[
+\abs X\le(n-1)m+k(2m-1)+m+(k-1)=nm+2mk-1 .
+\]
+This is a contradiction.
+\end{proof}
+
+\begin{proof}[Proof of the upper bound in Theorem~\ref{thm:ae}]
+Let $Bz_h=Ax_h$ for the $2m$ codes. By Proposition~\ref{prop:adapt} each interval $F_i$ is explained by a set of at most $k$ columns of $B$. Each index lies in $k$ of the intervals $F_i$. Two different indices lie together in at most $k-1$ of them, since $m\ge2k$ [\lean{card_pair_lt}]. So by Lemma~\ref{lem:count} with $\Lambda=k-1$ every index is matched, and Lemma~\ref{lem:conclusion} completes the proof. The set of matrices that we excluded has measure zero and depends only on the list.
+\end{proof}
+
+It is also a lemma of \cite{GH} that the columns of $A$ can be found from the spaces that are spanned by its columns in the sets of a regular family with the property described in the introduction. The count in Lemma~\ref{lem:count} is a short proof for the families that we need.
+
+\begin{proof}[Proof that $\Nall(n,m,1)\le m$]
+Let $k=1$ and take the codes $e_1,\dots,e_m$. If $A$ is spark and $Bz_i=a_i$ with a $1$-sparse vector $z_i$, then a column of $B$ matches $i$, because $a_i\ne0$. Now use Lemma~\ref{lem:conclusion}.
+\end{proof}
+
+\begin{remark}[Independent columns]\label{rem:indep}
+This remark is not part of the formal proof. Let $m\ge2k$ and $n\ge m$. We claim that $2m$ codes work for all $n\times m$ matrices whose $m$ columns are linearly independent. Take a list of $2m$ codes from Theorem~\ref{thm:ae}. Almost every $n\times m$ matrix has independent columns, so the list works for some matrix $A_0$ with independent columns. If $A$ is another such matrix, then $A=LA_0$ for an invertible $n\times n$ matrix $L$. If $Bz_h=Ax_h$ for all $h$, then $(L^{-1}B)z_h=A_0x_h$, and hence $L^{-1}B=A_0PD$ and $z_h=D^{-1}P\T x_h$ for some $P$ and $D$. So $B=APD$, and the list works for $A$.
+
+This explains why Theorem~\ref{thm:main} agrees with the results of Cohen and Gillis \cite{CG}. If $k\ge3$ and $m\ge256k$, then our list of $2m$ codes fails for some spark matrix by Theorem~\ref{thm:main}, but this matrix has dependent columns. If $m=2k$, then every spark matrix has independent columns, and so $m\le\Nall(n,2k,k)\le2m$.
+\end{remark}
+
+\section{The formal proof}\label{sec:lean}
+
+Theorems~\ref{thm:main}--\ref{thm:quad} and the case $k=1$ are formalized in Lean~4 \cite{Lean4} with Mathlib \cite{Mathlib}. The nine statements, with all definitions that they use, are in one separate file of about 130 lines, \texttt{SparseChallenge.lean}, which leaves out their proofs. The proofs of the same statements are in separate modules. The formal proof assumes nothing beyond the statements, and uses only Lean's standard axioms: propositional extensionality, quotient soundness and choice. The names of the statements, all in the namespace \lean{SparseDictionary}, are as follows.
+\par\bigskip
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Theorem~\ref{thm:main}, lower bound&\lean{lower_bound}\\
+Theorem~\ref{thm:main}, upper bound&\lean{main_upper_bound}\\
+Theorem~\ref{thm:two}, lower bound&\lean{two_sparse_lower_bound}\\
+Theorem~\ref{thm:two}, upper bound&\lean{two_sparse_upper_bound}\\
+Theorem~\ref{thm:ae}, upper bound&\lean{ae_upper_bound}\\
+Theorem~\ref{thm:ae}, fewer than $m$ codes (also Proposition~\ref{prop:single})&\lean{single_dictionary_lower_bound}\\
+Theorem~\ref{thm:quad}&\lean{quadratic_upper_bound}\\
+The case $k=1$&\lean{one_sparse_upper_bound}\\
+Almost every matrix with $n\ge2k$ rows is spark&\lean{ae_spark}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\bigskip
+
+The numbers $\Nall$ and $\Nae$ are not defined in Lean. The lower bounds say that no list of at most, or fewer than, the given number of codes has the property. The upper bounds say that some list of at most the given number of codes has it. The bound $\Nae\ge m$ follows from \lean{single_dictionary_lower_bound} and \lean{ae_spark}, since a set of measure zero does not contain almost every matrix. A code is a vector together with a proof that at most $k$ entries are nonzero (\lean{Code}). The permutation and the diagonal matrix in \eqref{eq:APD} are a permutation of the indices and nonzero numbers $d_i$. ``Almost every'' refers to Lebesgue measure on the space of all $n\times m$ matrices.
+
+The names in brackets after the lemmas refer to the same namespace. The formal proof follows the sections above, but some steps have a different form. Random choices are replaced by sums over all possible choices. Generic codes on given supports are cut out of a family of $mN$ algebraically independent numbers, one for each index and code, and in the proof of Proposition~\ref{prop:adapt} the numbers that are not used are carried along on both sides of the count. The proof for $k\ge7$ picks one code from each class of proportional codes, and does not use that they are not proportional.
+
+The following is not part of the formalization: the example of a competitor in the introduction, Proposition~\ref{prop:strong}, Remark~\ref{rem:indep}, the simplified form of the bounds for $k\le\sqrt m$, and everything that is said about earlier work, about sizes and about applications.
+
+\begin{thebibliography}{99}
+\bibitem{CG} J.~E.~Cohen and N.~Gillis, \emph{Identifiability of complete dictionary learning}, SIAM J. Math. Data Sci.~1 (2019), no.~3, 518--536; arXiv:1808.08765.
+\bibitem{SAE} H.~Cunningham, A.~Ewart, L.~Riggs, R.~Huben and L.~Sharkey, \emph{Sparse autoencoders find highly interpretable features in language models}, in: The Twelfth International Conference on Learning Representations (ICLR 2024); arXiv:2309.08600.
+\bibitem{GH} C.~J.~Garfinkle and C.~J.~Hillar, \emph{On the uniqueness and stability of dictionaries for sparse representation of noisy signals}, IEEE Trans. Signal Process.~67 (2019), no.~23, 5884~ff.; arXiv:1606.06997.
+\bibitem{HS} C.~J.~Hillar and F.~T.~Sommer, \emph{When can dictionary learning uniquely recover sparse data from subsamples?}, IEEE Trans. Inform. Theory~61 (2015), no.~11, 6290--6297; arXiv:1106.3616.
+\bibitem{Lean4} L.~de~Moura and S.~Ullrich, \emph{The Lean~4 theorem prover and programming language}, in: Automated Deduction -- CADE~28, Lecture Notes in Comput. Sci.~12699, Springer, 2021, 625--635.
+\bibitem{Levine} L.~Levine, \emph{Math for AI safety: an invitation for mathematicians}, arXiv:2609.15289, 2026.
+\bibitem{Mathlib} The mathlib Community, \emph{The Lean mathematical library}, in: Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), ACM, 2020, 367--381.
+\bibitem{OF} B.~A.~Olshausen and D.~J.~Field, \emph{Emergence of simple-cell receptive field properties by learning a sparse code for natural images}, Nature~381 (1996), no.~6583, 607--609.
+\bibitem{RBG} L.~R\'onyai, L.~Babai and M.~K.~Ganapathy, \emph{On the number of zero-patterns of a sequence of polynomials}, J. Amer. Math. Soc.~14 (2001), no.~3, 717--735.
+\bibitem{STW} M.~Sitharam, M.~Tarifi and M.~Wang, \emph{An incidence geometry approach to dictionary learning}, arXiv:1402.7344, 2014.
+\bibitem{STWr} M.~Sitharam, M.~Tarifi and M.~Wang, \emph{Combinatorial rigidity of incidence systems and application to dictionary learning}, arXiv:1603.04109, 2016.
+\bibitem{WS} M.~Wang and M.~Sitharam, \emph{Combinatorial rigidity and independence of generalized pinned subspace-incidence constraint systems}, arXiv:1503.01837, 2015.
+\end{thebibliography}
+
+\end{document}
